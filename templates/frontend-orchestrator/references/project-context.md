@@ -1,6 +1,6 @@
 # Contesto frontend {{PROJECT}}
 
-Indice di fonti compilato dalla discovery di frontend-team-bootstrapper, non sostituisce il codice: rileggi le fonti prima di agire. Ogni riga ha una fonte (file o comando) oppure è marcata *ipotesi*.
+Indice di fonti compilato dalla discovery di fullstack-team-bootstrapper, non sostituisce il codice: rileggi le fonti prima di agire. Ogni riga ha una fonte (file o comando) oppure è marcata *ipotesi*.
 
 ## Fonti
 

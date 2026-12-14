@@ -1,11 +1,21 @@
 #!/usr/bin/env bash
-# Installs or updates frontend-team-bootstrapper for Codex (~/.codex/skills) and
+# Installs or updates fullstack-team-bootstrapper for Codex (~/.codex/skills) and
 # Claude Code (symlink in ~/.claude/skills). Safe to run again to update.
 set -euo pipefail
 
-repo="${BOOTSTRAPPER_REPO:-GrilliA/frontend-team-bootstrapper}"
-target="${CODEX_SKILLS_DIR:-$HOME/.codex/skills}/frontend-team-bootstrapper"
-claude_link="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}/frontend-team-bootstrapper"
+repo="${BOOTSTRAPPER_REPO:-GrilliA/fullstack-team-bootstrapper}"
+target="${CODEX_SKILLS_DIR:-$HOME/.codex/skills}/fullstack-team-bootstrapper"
+claude_link="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}/fullstack-team-bootstrapper"
+
+# Installations made before the rename live in a frontend-team-bootstrapper folder: move them.
+legacy="$(dirname "$target")/frontend-team-bootstrapper"
+legacy_link="$(dirname "$claude_link")/frontend-team-bootstrapper"
+if [ -d "$legacy/.git" ] && [ ! -e "$target" ]; then
+  echo "Renaming $legacy to $target"
+  mv "$legacy" "$target"
+  git -C "$target" remote set-url origin "https://github.com/$repo.git"
+  if [ -L "$legacy_link" ]; then rm "$legacy_link"; fi
+fi
 
 if [ -d "$target/.git" ]; then
   echo "Updating $target"
@@ -41,4 +51,4 @@ else
   echo "WARNING: Node >= 22 not found; skill validation skipped." >&2
 fi
 
-echo "Installed. In a project ask Codex or Claude Code to bootstrap the agent team with frontend-team-bootstrapper."
+echo "Installed. In a project ask Codex or Claude Code to bootstrap the agent team with fullstack-team-bootstrapper."

@@ -142,7 +142,7 @@ const mdFiles = (root) => {
 export function validateSkill(root) {
   root=path.resolve(root); const skill=fs.readFileSync(path.join(root,'SKILL.md'),'utf8');
   require(skill.startsWith('---\n'),'Missing frontmatter'); const end=skill.indexOf('\n---',4); require(end>=0,'Invalid frontmatter');
-  const fm=skill.slice(4,end); require(/^name:\s*frontend-team-bootstrapper\s*$/m.test(fm)&&/^description:\s*.+/m.test(fm),'Invalid skill metadata');
+  const fm=skill.slice(4,end); require(/^name:\s*fullstack-team-bootstrapper\s*$/m.test(fm)&&/^description:\s*.+/m.test(fm),'Invalid skill metadata');
   for(const f of ['agents/openai.yaml','assets/model-profiles.json','metadata.json','install.sh','scripts/obs_run.mjs','scripts/task_metrics.mjs','scripts/setup_worktree.sh','scripts/validate_config.mjs','tests/skill.test.mjs','templates/orchestration-core/references/spec.md','templates/frontend-orchestrator/SKILL.md','templates/backend-orchestrator/SKILL.md','templates/claude-skills/frontend-orchestrator.md','templates/claude-skills/backend-orchestrator.md','templates/claude-agents/failure-analyzer.md']) require(fs.statSync(path.join(root,f),{throwIfNoEntry:false})?.isFile(),'Missing '+f);
   for(const file of mdFiles(root)) for(const match of fs.readFileSync(file,'utf8').matchAll(/\[[^\]]*\]\(([^)]+)\)/g)){
     const ref=match[1];if(ref.includes('://')||ref.startsWith('#'))continue;

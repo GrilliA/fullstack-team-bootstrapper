@@ -1,4 +1,4 @@
 interface:
-  display_name: "Frontend Team Bootstrapper"
-  short_description: "Configura team e workflow FE per ogni repository"
-  default_prompt: "Usa $frontend-team-bootstrapper per analizzare questo repository e configurare team FE, workflow e QA esterno rispettando le istruzioni locali."
+  display_name: "Fullstack Team Bootstrapper"
+  short_description: "Configura team e workflow FE e BE per ogni repository"
+  default_prompt: "Usa $fullstack-team-bootstrapper per analizzare questo repository e configurare team FE e BE, workflow e QA esterno rispettando le istruzioni locali."

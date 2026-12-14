@@ -1,11 +1,11 @@
 ---
-name: frontend-team-bootstrapper
-description: Configura o aggiorna un team frontend specifico per repository, con workflow e QA esterno, usando Codex come adapter prioritario o Claude Code. Usa per bootstrap del team su Panel, Webmail o altri progetti; non per una normale modifica frontend.
+name: fullstack-team-bootstrapper
+description: Configura o aggiorna un team di agenti frontend e backend specifico per repository, con workflow, modelli per ruolo e QA esterno, per Codex, Claude Code o Gemini CLI. Usa per il bootstrap del team su un progetto o quando cambiano le sue convenzioni; non per una normale modifica al codice.
 metadata:
-  version: "3.1.0"
+  version: "3.2.0"
 ---
 
-# Frontend Team Bootstrapper
+# Fullstack Team Bootstrapper
 
 Meta-skill: discovery e contratti comuni; adapter del provider separati. Mantieni le
 convenzioni del progetto fuori dalla skill globale. Rispondi nella lingua dell'utente.

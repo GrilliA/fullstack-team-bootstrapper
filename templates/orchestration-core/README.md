@@ -1,6 +1,6 @@
 # Orchestration core
 
-Regole e runtime condivisi da frontend-orchestrator e backend-orchestrator, generati da frontend-team-bootstrapper. Non è una skill (nessun SKILL.md): le skill di stack collegano questi file con link simbolici nelle proprie `references/` e `scripts/`, così i link relativi risolvono sui file dello stack.
+Regole e runtime condivisi da frontend-orchestrator e backend-orchestrator, generati da fullstack-team-bootstrapper. Non è una skill (nessun SKILL.md): le skill di stack collegano questi file con link simbolici nelle proprie `references/` e `scripts/`, così i link relativi risolvono sui file dello stack.
 
 | File | Ruolo |
 | --- | --- |

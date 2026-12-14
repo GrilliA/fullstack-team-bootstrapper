@@ -3,6 +3,8 @@
 Aggiornata il 3 novembre 2026 su richiesta dell'utente: strumenti eseguibili in
 JavaScript/Node, con due entrypoint operativi e test separati, senza dipendenze nuove.
 
+Fino alla versione 3.1.0 la skill si chiamava frontend-team-bootstrapper.
+
 Fonti originali recuperate: skill frontend-team-bootstrapper installata e allegato
 frontend-team-bootstrapper.zip della chat «Confronto skill», ID
 6ae98f1d-6eb4-83ed-bcb6-59db588e5a05. `/mnt/data` non era presente nella sessione;
