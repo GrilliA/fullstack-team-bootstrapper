@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dag, fingerprint, overlap, clean } from '../scripts/obs_run.mjs';
-import { validateConfig, stageTeam, scanRepo } from '../scripts/validate_config.mjs';
+import { validateConfig, stageTeam, scanRepo, proposeModels, draftInstructions } from '../scripts/validate_config.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scripts = path.join(here, '..', 'scripts');
@@ -175,7 +175,8 @@ test('staging renders orchestrators, shared core links, Claude adapters and agen
   for (const rel of ['orchestration-core/references/spec.md', 'frontend-orchestrator/SKILL.md', 'frontend-orchestrator/references/workflows.md', 'backend-orchestrator/references/workflows.md']) assert.ok(fs.existsSync(path.join(skills, rel)), rel);
   assert.equal(fs.readlinkSync(path.join(skills, 'frontend-orchestrator', 'references', 'spec.md')), '../../orchestration-core/references/spec.md');
   assert.ok(fs.readFileSync(path.join(skills, 'frontend-orchestrator', 'references', 'spec.md'), 'utf8').includes('Prova prima del codice'));
-  for (const agent of ['fe-developer', 'fe-reviewer', 'be-developer', 'be-reviewer', 'failure-analyzer']) assert.ok(fs.existsSync(path.join(output, '.claude', 'agents', agent + '.md')), agent);
+  for (const script of ['obs_run.mjs', 'task_metrics.mjs', 'setup_worktree.sh']) assert.ok(fs.existsSync(path.join(skills, 'orchestration-core', 'scripts', script)), script);
+  for (const agent of ['fe-developer', 'fe-reviewer', 'fe-precommit-reviewer', 'be-developer', 'be-reviewer', 'be-precommit-reviewer', 'failure-analyzer']) assert.ok(fs.existsSync(path.join(output, '.claude', 'agents', agent + '.md')), agent);
   assert.equal(fs.readlinkSync(path.join(output, '.claude', 'skills', 'backend-orchestrator', 'references')), '../../../.codex/skills/backend-orchestrator/references');
   const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : e.isFile() ? [path.join(d, e.name)] : []);
   for (const file of walk(output).filter(x => x.endsWith('.md'))) assert.ok(!fs.readFileSync(file, 'utf8').includes('{{'), file);
@@ -274,4 +275,75 @@ test('scan refuses an existing dangling symlink instead of creating its reposito
   invoke(f,'validate_config.mjs',['scan',f.repo,'--json',link],{ok:false});
   assert.equal(fs.existsSync(target),false);
   assert.throws(()=>stageTeam(f.config,'panel',link));
+});
+
+test('model proposal follows what each provider can set per agent', () => {
+  const claude = proposeModels('claude-code', ['fe', 'be']);
+  const byAgent = Object.fromEntries(claude.agents.map(row => [row.agent, row]));
+  assert.equal(claude.agents.length, 11);
+  assert.deepEqual([byAgent['fe-developer'].model, byAgent['fe-developer'].effort], ['inherit', 'medium']);
+  assert.notEqual(byAgent['fe-reviewer'].model, 'inherit');
+  assert.equal(byAgent['fe-reviewer'].effort, 'high');
+  const gemini = proposeModels('gemini', ['fe']);
+  assert.ok(gemini.agents.every(row => row.effort === undefined), 'no per-agent effort where the provider does not document it');
+  assert.ok(gemini.agents.every(row => row.model === 'inherit'), 'unverified model ids fall back to inherit');
+  assert.throws(() => proposeModels('unknown', ['fe']), /Unsupported provider/);
+});
+
+test('agent models need the user confirmation and reach the staged agents', () => {
+  const f = fixture(); const config = structuredClone(f.config); config.provider = 'claude-code'; config.projects[0].stacks = ['fe'];
+  config.agent_models = { 'fe-reviewer': { model: 'opus', effort: 'high' }, 'fe-developer': { model: 'inherit', effort: 'medium' } };
+  assert.throws(() => validateConfig(config), /models_confirmed/);
+  config.agent_models = { 'not-an-agent': { model: 'opus' } };
+  assert.throws(() => validateConfig(config), /Unknown agent/);
+  config.agent_models = { 'fe-reviewer': { model: 'opus', effort: 'high' }, 'fe-developer': { model: 'inherit', effort: 'medium' } };
+  config.models_confirmed = { by: 'user', date: '2026-12-14' };
+  const output = path.join(f.root, 'staged-models'); stageTeam(config, 'panel', output);
+  const agent = name => fs.readFileSync(path.join(output, '.claude', 'agents', name + '.md'), 'utf8');
+  assert.match(agent('fe-reviewer'), /^model: opus\neffort: high$/m);
+  assert.match(agent('fe-developer'), /^model: inherit\neffort: medium$/m);
+  assert.match(agent('fe-qa'), /^model: inherit$/m);
+  assert.doesNotMatch(agent('fe-qa'), /^effort:/m);
+});
+
+test('missing instructions are drafted from scan facts and never touch the repository', () => {
+  const f = fixture(); fs.writeFileSync(path.join(f.repo, 'package.json'), JSON.stringify({ name: 'panel', scripts: { lint: 'eslint .' } }));
+  fs.mkdirSync(path.join(f.repo, '.claude', 'skills'), { recursive: true }); fs.writeFileSync(path.join(f.repo, '.claude', 'skills', 'README.md'), 'not a skill');
+  fs.mkdirSync(path.join(f.repo, 'nested-checkout')); fs.writeFileSync(path.join(f.repo, 'nested-checkout', '.git'), 'gitdir: elsewhere'); fs.writeFileSync(path.join(f.repo, 'nested-checkout', 'package.json'), '{}');
+  const withAgents = scanRepo(f.repo);
+  assert.deepEqual(withAgents.manifests, ['package.json'], 'nested checkouts are not scanned as sub-packages');
+  assert.deepEqual(Object.keys(draftInstructions(withAgents, 'claude-code').files), ['CLAUDE.md']);
+  fs.rmSync(path.join(f.repo, 'AGENTS.md')); const before = fingerprint(f.repo);
+  const draft = draftInstructions(scanRepo(f.repo), 'claude-code');
+  assert.deepEqual(Object.keys(draft.files).sort(), ['AGENTS.md', 'CLAUDE.md']);
+  assert.match(draft.files['AGENTS.md'], /`lint` in `\.`: `eslint \.`/);
+  assert.ok(!draft.files['AGENTS.md'].includes('{{'));
+  assert.ok(draft.questions.length > 0);
+  assert.equal(draft.files['CLAUDE.md'], '@AGENTS.md\n');
+  assert.deepEqual(Object.keys(draftInstructions(scanRepo(f.repo), 'codex').files), ['AGENTS.md']);
+  assert.equal(fingerprint(f.repo), before, 'drafting does not write into the repository');
+});
+
+test('codex and gemini get native subagent files with the confirmed models', () => {
+  const f = fixture(); const config = structuredClone(f.config); config.projects[0].stacks = ['fe'];
+  config.agent_models = { 'fe-reviewer': { model: 'gpt-6.2-sol', effort: 'high' }, 'fe-developer': { model: 'inherit', effort: 'medium' } };
+  config.models_confirmed = { by: 'user', date: '2026-12-14' };
+  const codexOut = path.join(f.root, 'staged-codex'); stageTeam(config, 'panel', codexOut);
+  const toml = name => fs.readFileSync(path.join(codexOut, '.codex', 'agents', name + '.toml'), 'utf8');
+  assert.match(toml('fe-reviewer'), /^name = "fe-reviewer"\ndescription = ".+"\nmodel = "gpt-6\.2-sol"\nmodel_reasoning_effort = "high"\ndeveloper_instructions = '''\n/);
+  assert.match(toml('fe-reviewer'), /\n'''\n$/);
+  assert.doesNotMatch(toml('fe-developer'), /^model = /m);
+  assert.match(toml('fe-developer'), /^model_reasoning_effort = "medium"$/m);
+  assert.ok(!toml('fe-qa').includes('{{'));
+  assert.match(fs.readFileSync(path.join(codexOut, '.claude', 'agents', 'fe-reviewer.md'), 'utf8'), /^model: inherit$/m, 'another provider\'s models stay out of the Claude agents');
+  assert.ok(!fs.existsSync(path.join(codexOut, '.gemini')));
+
+  const gemini = structuredClone(config); gemini.provider = 'gemini';
+  assert.throws(() => validateConfig(gemini), /cannot set an effort per agent/);
+  gemini.agent_models = { 'fe-reviewer': { model: 'gemini-example-model' } };
+  const geminiOut = path.join(f.root, 'staged-gemini'); stageTeam(gemini, 'panel', geminiOut);
+  const md = name => fs.readFileSync(path.join(geminiOut, '.gemini', 'agents', name + '.md'), 'utf8');
+  assert.match(md('fe-reviewer'), /^---\nname: fe-reviewer\ndescription: .+\nkind: local\nmodel: gemini-example-model\n---\n\n/);
+  assert.doesNotMatch(md('fe-developer'), /^model:/m);
+  assert.ok(!fs.existsSync(path.join(geminiOut, '.codex', 'agents')));
 });

@@ -34,6 +34,7 @@ Un criterio osservabile è «Quando arriva la risposta per “roma”, il campo 
 | `frontend-orchestrator` | Coordina i quattro workflow del team per nuove funzionalità, bugfix, refactor e sola verifica QA. |
 | `backend-orchestrator` | Aggiunge i workflow backend quando il progetto richiede entrambi gli stack. |
 | Adapter e subagent per Claude Code | Espongono gli orchestratori e i ruoli del team nelle cartelle del progetto usate da Claude Code. |
+| Subagent per Codex o Gemini CLI | Gli stessi ruoli nel formato del provider scelto: `.codex/agents/*.toml` oppure `.gemini/agents/*.md`. |
 
 ## Installazione
 
@@ -49,6 +50,11 @@ Oppure da un clone esistente: `./install.sh`. Lo script clona (o aggiorna con `g
 
 Nel repository del progetto chiedi a Codex o Claude Code di usare `frontend-team-bootstrapper`. Il flusso è in [SKILL.md](SKILL.md): discovery, intervista, blueprint, staging (`scripts/validate_config.mjs stage`) in una cartella esterna, confronto e applicazione approvata.
 
+Due passi chiedono sempre la tua conferma prima di scrivere:
+
+- **Istruzioni mancanti.** Se nel repository non c'è `AGENTS.md`, `scripts/validate_config.mjs instructions` prepara una bozza in una cartella esterna, con i fatti trovati nel codice e le domande ancora aperte. Entra nel repository solo dopo il tuo sì.
+- **Modelli dei ruoli.** `scripts/validate_config.mjs models --provider <codex|claude-code|gemini>` mostra quale modello e quale livello di ragionamento userebbe ogni subagent. Lo staging rifiuta modelli che non hai confermato.
+
 Campi del progetto in `team.json` usati dallo staging: `stacks` (`["fe"]`, `["fe","be"]`), `skills_dir` (default `.codex/skills`), `notes_dir` (default `local-notes`), `languages`, `qa_root`, `obs_root`, `context_file`.
 
 ## Sviluppo
@@ -59,3 +65,7 @@ node scripts/validate_config.mjs --skill .
 ```
 
 I template sono in `templates/`; i segnaposto `{{PROJECT}}`, `{{SKILLS_DIR}}`, `{{NOTES_DIR}}`, `{{OBS_ROOT}}`, `{{QA_ROOT}}`, `{{QA_PROJECT}}`, `{{LANGUAGES}}` vengono compilati dallo staging.
+
+## Diritti
+
+Tutti i diritti riservati. Il repository è consultabile, ma non concede alcuna licenza: il contenuto non può essere usato, copiato, modificato o ridistribuito senza l'autorizzazione dell'autore.

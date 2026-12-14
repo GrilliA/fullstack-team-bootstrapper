@@ -1,10 +1,11 @@
 {
   "name": "frontend-team-bootstrapper",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "schema_version": 2,
   "providers": [
     "codex",
     "claude-code",
+    "gemini",
     "manual"
   ],
   "default_provider": "codex",
@@ -28,5 +29,5 @@
     "scripts/validate_config.mjs"
   ],
   "event_ingestion": "obs_run.mjs event",
-  "test_count": 30
+  "test_count": 35
 }

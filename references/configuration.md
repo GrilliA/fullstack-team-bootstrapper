@@ -8,12 +8,14 @@ sono assoluti. `--no-path-check` serve solo a verificare lo schema di un esempio
 | Campo | Contratto |
 |---|---|
 | schema_version | 2, formato interno di questa skill |
-| provider | codex prioritario, claude-code o manual |
+| provider | codex prioritario, claude-code, gemini o manual |
 | risk | quick, standard, deep: default del progetto |
 | max_retries | 0..2 dopo il primo tentativo; passarlo anche a start |
 | max_parallel_writers | 1 per il bundle minimo; ownership per file nella board |
 | models | profili inherit/economy/capable mappati a preferenze disponibili |
 | role_models | profilo per ogni ruolo; default inherit |
+| agent_models | opzionale: subagent → `{ model, effort }` con valori nativi del provider, proposti da `models` e confermati dall'utente; lo stage li scrive nei subagent |
+| models_confirmed | `{ by, date }`: obbligatorio se `agent_models` contiene valori diversi da `inherit` |
 | projects | ID unici, repository distinti, context_file esistente |
 | qa_root | directory esterna isolata per progetto, oppure null se da chiarire |
 | obs_root | directory esterna; condivisibile tramite partizionamento per project ID |
@@ -31,6 +33,7 @@ Esempio di uso (dalla directory della skill; i percorsi vanno scelti davvero):
 
 ```sh
 node scripts/validate_config.mjs scan /workspace/panel --json /bootstrap/panel-scan.json
+node scripts/validate_config.mjs models --provider claude-code --stacks fe,be
 node scripts/validate_config.mjs --config /bootstrap/team.json
 node scripts/validate_config.mjs stage --config /bootstrap/team.json --project panel --output /bootstrap/panel-team
 ```
@@ -42,7 +45,7 @@ Ripeti separatamente per Webmail. Non condividere account o baseline implicitame
 Se fallisce a metà lascia staging recuperabile: ispezionalo, non rilanciare sovrascrivendo.
 
 Il bundle riproduce il layout del repository: orchestration-core, gli orchestratori
-degli stack scelti, gli adapter Claude Code, i subagent, team.json e il manifest
+degli stack scelti, gli adapter Claude Code, i subagent (anche nel formato nativo di Codex o Gemini, secondo `provider`), team.json e il manifest
 con hash. I workflow sono sezioni di references/workflows.md di ogni stack. L'adapter Codex o Claude traduce questi incarichi nella
 sessione; nessun file nativo viene registrato. Prima dell'installazione seleziona
 una destinazione effettivamente riconosciuta dall'host, confronta con file esistenti

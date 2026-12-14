@@ -35,7 +35,7 @@ Il dettaglio di proposta, prova e review è in [spec](spec.md); ogni task ha il 
 3. **Prova prima del codice.** Rosso per il motivo giusto (bug, feature) o baseline verde (refactor, invarianti), nei limiti dei [permessi dello stack](workflows.md#permessi-dello-stack); nel rapido senza test il controllo diretto concordato.
 4. **Implementa per incrementi.** Se più punti condividono la stessa trasformazione, completa e verifica prima una sezione rappresentativa. Una decisione che cambia `C`, `I` o `L` ferma il lavoro fino a una nuova approvazione.
 5. **Verifica e rivedi.** Applica i [gate](quality-gates.md) pertinenti e chiudi il loop secondo la [scala dello stack](quality-gates.md#loop-di-verifica): per ogni Failed introdotto dal diff correggi la causa e riparti dal primo gradino fallito, entro il limite dei Tentativi. Poi la review in due fasi. Consegna o committa solo con i criteri Passed oppure con i Failed/Blocked residui dichiarati.
-6. **Consegna** con il [resoconto finale](reporting.md#resoconto-finale-per-lutente) e la tabella di conformità. Alla chiusura riduci il file del task a esito, evidenze principali e limiti aperti e aggiorna lo stato nella riga di indice.
+6. **Consegna** con il [resoconto finale](reporting.md#resoconto-finale-per-lutente) e la tabella di conformità. Alla chiusura riduci il file del task a esito, evidenze principali, limiti aperti e riga [`Misure:`](spec.md#template) e aggiorna lo stato nella riga di indice.
 
 QA Only e audit saltano i passi 2–4: derivano i casi, registrano checkpoint e risultati nel file del task e consegnano.
 
@@ -45,7 +45,7 @@ Delega solo con gli strumenti che il provider espone in questa sessione (vedi l'
 
 ### Contratto di ogni assegnazione
 
-Fornisci: task ID, stack, job delimitato, input e criteri, dipendenze (inclusa la [scheda contratto](handoff.md#scheda-contratto) se esiste), percorsi leggibili e scrivibili, permessi a test/browser/stack/dati, condizione di completamento e checkpoint nel file del task. Per un developer includi gli ID della spec da soddisfare e la prova rossa o la baseline già registrata. Il report di ritorno sta in cinque righe (risultato, evidenza, file, limiti), ma non omette ciò che serve al [recupero](recovery.md). Per reviewer e analyzer esplicita «sola lettura, nessuna modifica».
+Fornisci: task ID, stack, job delimitato, input e criteri, dipendenze (inclusa la [scheda contratto](handoff.md#scheda-contratto) se esiste), percorsi leggibili e scrivibili, permessi a test/browser/stack/dati, condizione di completamento e checkpoint nel file del task. Per un developer includi gli ID della spec da soddisfare e la prova rossa o la baseline già registrata. Il report di ritorno segue il formato indicato nella definizione del ruolo. Per un developer è una riga per ogni ID della spec assegnato (`ID | esito | evidenza | limite`), seguita da file modificati, scostamenti e criteri non verificati: resta breve, ma non omette ciò che serve alla review o al [recupero](recovery.md). Per reviewer e analyzer esplicita «sola lettura, nessuna modifica».
 
 - Non assegnare modifiche concorrenti sullo stesso file: il filesystem è condiviso e l'ownership non isola. Due writer contemporanei sono ammessi solo nel caso previsto dal [passaggio tra stack](handoff.md#ordine-e-parallelismo).
 - Attendi la fine del worker prima della review del suo diff.

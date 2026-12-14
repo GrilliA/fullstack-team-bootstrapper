@@ -44,6 +44,16 @@ nell'osservabilità. Non è prova di sottoscrizione a eventi nativi. Se il colle
 nativo non è verificabile, usa il wrapper CLI e segna l'integrazione automatica
 **Not Run**, continuando il lavoro autorizzato.
 
+## File nativi dei subagent
+
+Lo stage scrive i subagent nel formato del provider scelto, a partire dagli stessi testi:
+
+- **Codex:** un file TOML per subagent in `.codex/agents/`, con `name`, `description`, `developer_instructions` e, se confermati, `model` e `model_reasoning_effort`. Sandbox, permessi e server MCP vengono dalla sessione principale e il file non li può cambiare.
+- **Gemini CLI:** un file Markdown con frontmatter in `.gemini/agents/`, con `name`, `description`, `kind: local` e, se confermato, `model`. I subagent non possono chiamarne altri. Gemini legge `GEMINI.md`; per fargli leggere `AGENTS.md` va impostato `context.fileName` nel suo `settings.json`, che il pacchetto non modifica.
+- **Claude Code:** `.claude/agents/*.md`, con `model` ed `effort` nel frontmatter.
+
+Formati verificati sulle pagine ufficiali il 2026-12-14 (fonti in `assets/model-profiles.json`). Un file scritto non prova che l'host lo abbia caricato: dopo l'installazione verifica che i subagent compaiano nell'host, altrimenti la registrazione nativa resta **Not Run**.
+
 ## Confini comuni
 
 - Il reviewer e il failure analyzer lavorano in sola lettura sul progetto; le

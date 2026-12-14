@@ -1,0 +1,138 @@
+{
+  "note": "Preferenze di modello per ruolo e loro traduzione per provider. I nomi dei modelli invecchiano: a ogni bootstrap ricontrolla la riga del provider sulla sua documentazione, aggiorna `verified` e fai confermare la tabella all'utente prima dello stage.",
+  "agent_defaults": {
+    "fe-developer": {
+      "profile": "inherit",
+      "effort": "medium",
+      "why": "incarico già delimitato da spec e prova rossa"
+    },
+    "fe-design-analyst": {
+      "profile": "economy",
+      "effort": "medium",
+      "why": "estrazione e mapping di misure e token"
+    },
+    "fe-qa": {
+      "profile": "economy",
+      "effort": "medium",
+      "why": "molte azioni nel browser, poco ragionamento per passo"
+    },
+    "fe-precommit-reviewer": {
+      "profile": "economy",
+      "effort": "medium",
+      "why": "solo checklist, pulizia e refusi sul diff del commit"
+    },
+    "fe-reviewer": {
+      "profile": "balanced",
+      "effort": "high",
+      "why": "deve trovare ciò che il developer non ha visto"
+    },
+    "be-developer": {
+      "profile": "inherit",
+      "effort": "medium",
+      "why": "incarico già delimitato da spec, scheda contratto e prova rossa"
+    },
+    "be-contract-analyst": {
+      "profile": "inherit",
+      "effort": "high",
+      "why": "la scheda contratto fissa ruoli e permessi per tutto il lavoro a valle"
+    },
+    "be-api-qa": {
+      "profile": "economy",
+      "effort": "medium",
+      "why": "pre-flight ed esecuzione di scenari con criteri chiari"
+    },
+    "be-precommit-reviewer": {
+      "profile": "economy",
+      "effort": "medium",
+      "why": "solo checklist, pulizia e refusi sul diff del commit"
+    },
+    "be-reviewer": {
+      "profile": "balanced",
+      "effort": "high",
+      "why": "deve trovare ciò che il developer non ha visto"
+    },
+    "failure-analyzer": {
+      "profile": "capable",
+      "effort": "high",
+      "why": "parte di rado, sul caso più difficile"
+    }
+  },
+  "session_advice": {
+    "quick": {
+      "profile": "economy",
+      "why": "copy, stile, un componente: la proposta è un messaggio breve"
+    },
+    "standard": {
+      "profile": "balanced",
+      "effort": "high",
+      "why": "flusso o più componenti: le lacune contano"
+    },
+    "deep": {
+      "profile": "capable",
+      "effort": "high",
+      "why": "componenti condivisi, ruoli, contratti: l'errore costa di più"
+    }
+  },
+  "providers": {
+    "claude-code": {
+      "verified": "2026-12-14",
+      "source": "frontmatter dei subagent in .claude/agents (campi model ed effort), verificato in uso",
+      "per_agent_model": true,
+      "per_agent_effort": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "profiles": {
+        "economy": "sonnet",
+        "balanced": "opus",
+        "capable": "fable"
+      },
+      "limits": "I valori sono alias che seguono l'ultima versione del livello; `inherit` segue il modello della sessione.",
+      "native": "frontmatter dei file in .claude/agents/, scritto dallo stage"
+    },
+    "codex": {
+      "verified": "2026-12-14",
+      "source": "https://learn.chatgpt.com/docs/agent-configuration/subagents (pagina letta direttamente)",
+      "per_agent_model": true,
+      "per_agent_effort": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "profiles": {
+        "economy": "gpt-6-luna",
+        "balanced": "gpt-6.2-sol",
+        "capable": "gpt-6.3-astra"
+      },
+      "native": "un file TOML per subagent in .codex/agents/ (name, description, developer_instructions, model, model_reasoning_effort), scritto dallo stage",
+      "limits": "I livelli di effort disponibili dipendono dal modello. Un file di subagent non può renderlo di sola lettura: sandbox e permessi vengono dalla sessione principale, quindi reviewer e analyzer si affidano alle istruzioni."
+    },
+    "gemini": {
+      "verified": "2026-12-14",
+      "source": "https://github.com/google-gemini/gemini-cli/blob/main/docs/core/subagents.md (pagina letta direttamente)",
+      "per_agent_model": true,
+      "per_agent_effort": false,
+      "efforts": [],
+      "profiles": {},
+      "native": "un file Markdown con frontmatter per subagent in .gemini/agents/ (name, description, kind, model), scritto dallo stage",
+      "limits": "Gli identificativi dei modelli non sono verificati: leggi la pagina dei modelli di Google al bootstrap e compila `profiles` prima di proporre la tabella, altrimenti ogni subagent resta su inherit. Il livello di ragionamento per subagent non esiste. Lo stage non scrive l'elenco `tools`: i subagent ereditano gli strumenti della sessione e quelli di sola lettura si affidano alle istruzioni. I subagent non possono chiamarne altri."
+    },
+    "manual": {
+      "verified": null,
+      "source": "nessun host: i ruoli si svolgono in sequenza nella sessione",
+      "per_agent_model": false,
+      "per_agent_effort": false,
+      "efforts": [],
+      "profiles": {},
+      "limits": "Senza delega nativa tutti i ruoli usano il modello della sessione."
+    }
+  }
+}

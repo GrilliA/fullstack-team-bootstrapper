@@ -11,6 +11,8 @@ Regole e runtime condivisi da frontend-orchestrator e backend-orchestrator, gene
 | [references/recovery.md](references/recovery.md) | Fallimenti, retry, checkpoint, ripresa |
 | [references/observability.md](references/observability.md) | Board locale |
 | [scripts/obs_run.mjs](scripts/obs_run.mjs) | Runtime della board (Node >=22, solo moduli integrati) |
+| [scripts/task_metrics.mjs](scripts/task_metrics.mjs) | Riepilogo delle righe `Misure:` dei task per configurazione dei subagent |
+| [scripts/setup_worktree.sh](scripts/setup_worktree.sh) | Crea o aggiorna un worktree con subagent, skill e riferimenti; interattivo, lo lancia l'utente |
 
 ## Interfaccia richiesta a ogni stack
 

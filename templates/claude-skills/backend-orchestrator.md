@@ -12,11 +12,13 @@ Leggi subito le [regole comuni](references/core.md) (condivise col frontend-orch
 - **Istruzioni.** Verifica che AGENTS.md sia nel contesto e leggi gli AGENTS annidati delle directory coinvolte.
 - **Orchestratore.** È la sessione principale: definisce scope, piano e scheda contratto, assegna gli incarichi, verifica le conclusioni dei subagent e scrive il resoconto. Usa la lista task di Claude Code per i passi; spec, schede contratto `K` e checkpoint restano nel file del task in `{{NOTES_DIR}}/tasks/`, con l'indice in `{{NOTES_DIR}}/PLAN.md`; proposta, prova prima del codice e review in due fasi seguono la [spec](references/spec.md).
 - **Comandi.** Comandi lunghi (scenari `test/api`, attese del worker) in background, con timeout esplicito; non fare polling. Gli scenari API seguono pre-flight e permessi dello stack anche se le impostazioni di Claude Code li consentono.
+- **Worktree.** Non creare worktree da solo. Quando l'utente ne vuole uno, dagli da lanciare `bash {{SKILLS_DIR}}/orchestration-core/scripts/setup_worktree.sh`: lo script chiede a lui nome, branch e conferma, crea il worktree sotto `.claude/worktrees/` e ci porta subagent, skill e riferimenti. Gira solo da un terminale interattivo, quindi non puoi eseguirlo tu. Se lavori in un worktree dove `references/core.md` non si apre, fermati e chiedi all'utente di lanciare lo stesso script indicando il nome del worktree esistente.
+- **Commit.** Prima di ogni commit serve la [review pre-commit](references/quality-gates.md#review-prima-del-commit) indipendente, anche per commit piccoli o di sole correzioni: per questi basta `be-precommit-reviewer`.
 - **Hook.** Se il progetto ha hook di Claude Code (controlli prima dei commit), elencali qui con ciò che coprono e ciò che resta a carico tuo.
 
 ## Subagent
 
-Delega con lo strumento Agent indicando il `subagent_type`. Ogni prompt segue il [contratto di assegnazione](references/core.md#contratto-di-ogni-assegnazione) e include la scheda contratto quando esiste. I subagent non vedono questa conversazione: passa tutto il contesto necessario.
+Delega con lo strumento Agent indicando il `subagent_type`. Ogni prompt segue il [contratto di assegnazione](references/core.md#contratto-di-ogni-assegnazione) e le regole di [coordinamento](references/core.md#4-coordinamento), e include la scheda contratto quando esiste. Nomina nell'incarico al `be-developer` le sezioni dei [quality gate](references/quality-gates.md) che deve leggere (contratto, autorizzazione, dati, asincrono, side effect), in base ai file assegnati. I subagent non vedono questa conversazione: passa tutto il contesto necessario.
 
 | Ruolo | subagent_type | Accesso |
 | --- | --- | --- |
@@ -24,20 +26,12 @@ Delega con lo strumento Agent indicando il `subagent_type`. Ogni prompt segue il
 | Contract Analyst | `be-contract-analyst` | Sola lettura |
 | API QA | `be-api-qa` | Nessuna modifica ai file; esegue scenari solo se l'incarico lo autorizza |
 | Reviewer | `be-reviewer` | Sola lettura (Read, Grep, Glob, Bash d'ispezione) |
+| Reviewer pre-commit leggero | `be-precommit-reviewer` | Sola lettura; solo checklist, pulizia, traduzioni, test e refusi sul diff del commit |
 | Failure Analyzer | `failure-analyzer` (condiviso col frontend) | Sola lettura |
 
-- **Un writer per stack alla volta**, con file disgiunti; attendi la fine del developer prima della review del suo diff.
-- **Review indipendente.** Un'istanza `be-reviewer` che non ha scritto il codice in esame vale come review indipendente; una rilettura della sessione principale resta autoreview.
-- **Verifica.** Ricontrolla direttamente la conclusione principale di ogni report prima di usarla. Se un subagent segnala un blocco, applica subito il protocollo di recupero in chat.
-- **Modelli.** I subagent usano `model: inherit`.
+- **Review indipendente.** Un'istanza reviewer che non ha scritto il codice in esame vale come review indipendente; una rilettura della sessione principale resta autoreview.
+- **Modelli.** Modello ed effort di ogni subagent sono nel suo frontmatter, decisi al bootstrap e confermati dall'utente; `inherit` segue la sessione. Non cambiarli da solo: per un incarico che chiede più capacità (un task Deep, un sintomo transitorio) proponi il modello all'utente e passalo nell'incarico.
 
 ## Board
 
-Per run Standard/Deep con delega puoi usare la [board](references/observability.md) con `--provider claude-code` e `--stack be` (o `fe` per i task delegati al frontend):
-
-```sh
-REPO=$(git rev-parse --show-toplevel)
-R() { node "$REPO/{{SKILLS_DIR}}/orchestration-core/scripts/obs_run.mjs" --root "{{OBS_ROOT}}" --project {{PROJECT}} --repo "$REPO" "$@"; }
-```
-
-Come `--agent` usa un identificativo per istanza (`be-developer-1`, `be-reviewer-1`). Nessun hook di Claude Code è collegato alla board: registra esplicitamente check, risultati e fallimenti.
+Per run Standard/Deep con delega puoi usare la [board](references/observability.md#comandi) con `--provider claude-code` e `--stack be` (o `fe` per i task delegati al frontend). Come `--agent` usa un identificativo per istanza (`be-developer-1`, `be-reviewer-1`). Nessun hook di Claude Code è collegato alla board: registra esplicitamente check, risultati e fallimenti.

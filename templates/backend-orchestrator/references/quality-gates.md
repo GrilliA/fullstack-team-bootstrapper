@@ -53,6 +53,28 @@ Obbligatorio per ogni route toccata, anche Quick.
 - Input verso l'esterno (shell, URL di webhook, export) validati contro caratteri di controllo, reti private e formule.
 - Niente credenziali, token o body completi nei log o nelle risposte di errore.
 
+## Review prima del commit
+
+Obbligatoria prima di ogni commit, a ogni livello e anche per un commit di sole correzioni o commenti, sui file che entrano nel commit.
+
+1. **Chi rivede.** Un'istanza reviewer che non ha scritto il codice rivede l'esatto insieme di file del commit e il messaggio di commit previsto. Le review fatte durante il lavoro non la sostituiscono se i file sono cambiati dopo. Senza subagent disponibili fai l'autoreview e dichiarala all'utente prima del commit.
+2. **Quale reviewer.** Usa `be-precommit-reviewer` (leggero: checklist, pulizia, traduzioni, test e refusi sul solo diff del commit) quando il commit è di livello Quick, contiene solo correzioni o commenti, oppure è il delta dopo una review `be-reviewer` già chiusa OK sugli stessi file. Usa `be-reviewer` per un commit Standard/Deep che non ha ancora avuto una review completa e quando il reviewer leggero risponde ESCALA.
+3. **Esito.** Con FIX o BLOCK correggi e chiedi una nuova review sul delta finché il verdetto non è OK. Ciò che il lavoro ha introdotto si corregge subito; ciò che era già presente nei file toccati si propone all'utente con un ID e si tocca solo dopo il suo ok; fuori dai file toccati è un follow-up.
+4. **Registra** nel file del task quale reviewer ha rivisto il commit, il verdetto e i finding aperti, e riportalo nel resoconto. Dopo le correzioni ripeti i gradini della [scala](#loop-di-verifica) già eseguiti sui file cambiati.
+
+### Pulizia
+
+Fa parte della review pre-commit, sugli stessi file. Controlli di sintassi e test non bastano: non vedono metodi senza chiamanti, chiavi di traduzione orfane né refusi.
+
+1. **Metodi, helper e classi.** Ogni metodo, helper, servizio, validator e job dei file toccati ha almeno un chiamante. Prima di dichiararlo orfano cerca anche gli usi dinamici: invocazioni per nome, nomi di classe passati come stringa o costruiti a runtime, callback e hook dichiarati per nome, registrazioni del framework.
+2. **Parametri e campi serializzati.** Ogni parametro dichiarato è letto dal codice, e ogni campo esposto da una serializzazione toccata ha un valore reale. Rimuovere un parametro o un campo già pubblico è una rottura di contratto: si propone, non si toglie per pulizia.
+3. **Traduzioni.** Ogni chiave aggiunta è usata ed esiste in tutte le lingue del progetto; le chiavi rimaste senza uso dopo la modifica si tolgono da tutte. Cerca anche le chiavi composte a runtime prima di dichiararne una orfana.
+4. **Notifiche.** Azioni di invio senza chiamanti, template senza azione e anteprime rimaste dopo una rimozione.
+5. **Codice morto.** Rami che non si eseguono mai, guardie duplicate, gestioni di errore che non possono scattare, import e costanti non usati.
+6. **Test.** Helper, fixture e setup dei test toccati rimasti senza uso; scenari o asserzioni che il diff ha reso duplicati.
+7. **Refusi.** Rileggi i commenti aggiunti, i nomi di metodi, parametri e chiavi, le stringhe in tutte le lingue e i messaggi di commit precedenti dello stesso lavoro. Un messaggio già committato che non è più vero si corregge secondo le regole di commit del progetto, senza riscrivere la storia condivisa.
+8. **Registra** `file | voce | introdotto/preesistente | azione | esito` nel file del task. Introdotto e preesistente seguono il punto 3 della review.
+
 ## Test
 
 Applica le istruzioni del repository: i test nuovi o cambiati si rivedono prima della consegna, le asserzioni vanno nel test che possiede il comportamento, niente test di metodi privati, niente fixture con dati di produzione, niente harness simulati. Se il percorso reale non è esercitabile riporta la lacuna invece di tenere un test più debole.

@@ -9,6 +9,7 @@ Contratti portabili; in Claude Code corrispondono ai subagent indicati. Attiva s
 | Contract Analyst | `be-contract-analyst` | Route o area, consumer noti | Scheda contratto con fonti, o tabella di audit documentazione API/codice/client con divergenze | Nessuna; testo restituito all'orchestratore |
 | API QA | `be-api-qa` | File di scenario, pattern, fixture, permessi | Pre-flight con evidenze, esito per scenario, risorse create e cleanup | Nessuna nel repository; solo log in `tmp/` prodotti dalla suite |
 | Reviewer | `be-reviewer` | Diff circoscritto, scheda, evidenze dichiarate | Verdetto BLOCK/FIX/OK, finding R con file:riga, perimetro letto | Nessuna |
+| Reviewer pre-commit leggero | `be-precommit-reviewer` | File del commit, messaggio previsto | Verdetto BLOCK/FIX/OK o ESCALA, finding R, perimetro letto | Nessuna |
 | Failure Analyzer | `failure-analyzer` (condiviso) | Task fallito, log, checkpoint, risultati parziali | Causa rilevata/ipotizzata/confermata, prova discriminante, prossimo passo | Nessuna |
 
 - L'API QA non avvia, ricostruisce o riconfigura lo stack e non tocca la configurazione di test: con pre-flight incompleto riporta Blocked.

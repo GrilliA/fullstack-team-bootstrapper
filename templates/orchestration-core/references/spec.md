@@ -13,7 +13,7 @@ Ogni task ha un file `{{NOTES_DIR}}/tasks/<ID>-<slug>.md` (per esempio `FB-4-fee
 | Quick | Rapido | Proposta e prova in un solo messaggio breve |
 | Standard, Deep | Completo | Tutti i passi, file del task obbligatorio |
 
-La complessità scoperta durante il lavoro promuove il percorso a completo, mai il contrario. L'approvazione prima dell'implementazione non si salta: nel rapido basta «procedo?» in coda alla proposta. Se la richiesta contiene già il via esplicito e non ci sono lacune da decidere, il messaggio rapido è informativo e si procede.
+L'approvazione prima dell'implementazione non si salta: nel rapido basta «procedo?» in coda alla proposta. Se la richiesta contiene già il via esplicito e non ci sono lacune da decidere, il messaggio rapido è informativo e si procede.
 
 **Rapido senza test.** Per un fix circoscritto con esito direttamente osservabile (refuso, colore, etichetta) la verifica può essere un controllo diretto ripetibile: quale schermata aprire e cosa leggere. La proposta dice in una riga modifica, motivo e controllo. Stato asincrono, permessi, contratti API o ordine dei salvataggi richiedono il percorso completo, anche per una sola riga.
 
@@ -91,7 +91,11 @@ Tipo: bugfix | feature | refactor · Stack: fe | be | fe+be · Stato: proposta |
 
 ## Checkpoint ed esito
 <checkpoint del recupero; a chiusura esito, evidenze principali, limiti aperti>
+
+Misure: orchestratore=<modello>/<effort> · developer=<modello>/<effort> · giri-review=<n> · finding=<n> · block=<n> · checklist=<voci violate, es. 7,17> · pre-commit=<leggero|completo|escala|autoreview>
 ```
+
+La riga `Misure:` si compila alla chiusura dei task con review, su una sola riga e con queste chiavi: serve a confrontare nel tempo le configurazioni dei subagent. `developer` è `sessione` quando ha implementato l'orchestratore; `giri-review` conta le review del diff fino al verdetto OK, esclusa quella pre-commit; `finding` è il totale dei finding R, `checklist` le voci della checklist citate. Il riepilogo si ottiene con `node {{SKILLS_DIR}}/orchestration-core/scripts/task_metrics.mjs {{NOTES_DIR}}/tasks`.
 
 ## Esempio di proposta (percorso completo)
 

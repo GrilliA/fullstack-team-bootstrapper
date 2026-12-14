@@ -11,6 +11,17 @@
 
 Usa ricerche mirate. Non assumere React, TypeScript, npm, localhost:3000, server avviato o mancanza di test.
 
+## Istruzioni mancanti
+
+Il team generato si appoggia ad AGENTS.md: senza, developer e reviewer non hanno regole di progetto da rispettare. Se la scansione non trova AGENTS.md alla root:
+
+1. **Prepara la bozza** fuori dal repository: `node scripts/validate_config.mjs instructions REPO --provider <provider> --output <directory nuova esterna>`. Il comando riempie le sezioni standard (confini del progetto, sviluppo locale, riferimenti, validazione, modifiche e segreti, lessons) solo con fatti della scansione: stack con il file che lo prova, comandi letti dai manifest e non eseguiti, documenti trovati. Ciò che non si ricava dal codice resta come riga `TODO:`.
+2. **Mostrala in chat** insieme alle domande aperte che il comando elenca. Fai al massimo tre domande per volta e sostituisci i `TODO:` con le risposte; quelli senza risposta restano visibili, non si inventano.
+3. **Chiedi conferma prima di scrivere.** Copia i file nel repository solo dopo il sì dell'utente e mai sopra un file esistente. Non fare commit: decide l'utente se e come versionarlo.
+4. **File del provider.** Codex legge AGENTS.md direttamente. Per Claude Code la bozza include un `CLAUDE.md` con la sola riga `@AGENTS.md`; se un CLAUDE.md esiste già, proponi di aggiungere l'import senza riscriverlo. Per Gemini CLI proponi di impostare `context.fileName` nel suo settings.json, dopo aver verificato chiave e posizione sulla documentazione.
+
+Se AGENTS.md esiste ma è scarno, non riscriverlo: elenca in chat le sezioni standard che mancano e lascia decidere l'utente.
+
 ## Output: project-context.md
 
 Documenta fonti e fatti, distinguendo dichiarazioni nella documentazione da verifiche eseguite:

@@ -1,6 +1,6 @@
 # Ruoli e delega
 
-Sono contratti portabili, non agenti nativi registrati. Attiva solo i ruoli utili; un lavoro piccolo si svolge direttamente. Senza delega disponibile o autorizzata esegui i ruoli in sequenza e dichiara l'autoreview.
+Sono contratti portabili tra provider: in Claude Code corrispondono ai subagent elencati nello SKILL.md, altrove si traducono in incarichi. Attiva solo i ruoli utili; un lavoro piccolo si svolge direttamente. Senza delega disponibile o autorizzata esegui i ruoli in sequenza e dichiara l'autoreview.
 
 | Ruolo | Input | Output e completamento | Scritture consentite | Strumenti |
 | --- | --- | --- | --- | --- |
@@ -11,6 +11,7 @@ Sono contratti portabili, non agenti nativi registrati. Attiva solo i ruoli util
 | Visual QA/accessibilità | Viewport/stati, criteri, Figma se disponibile | Evidenze di layout, overflow, focus/tastiera, label/semantica, differenze misurate | Nessun sorgente app o Figma | Browser integrato, Figma in lettura |
 | Failure Analyzer | Task fallito, log/checkpoint e risultati parziali | Causa rilevata/ipotizzata/confermata, prova discriminante, prossimo passo | Nessuna | Lettura evidenze e ricerca mirata |
 | Reviewer | Diff circoscritto, contratti/chiamanti ed evidenze | Finding con gravità, file/riga, impatto e riproduzione, oppure nessun finding nel perimetro letto | Nessuna: sola lettura | Lettura diff, ricerca, terminale per ispezione |
+| Reviewer pre-commit leggero | File del commit e messaggio previsto | Verdetto BLOCK/FIX/OK o ESCALA, finding e perimetro letto | Nessuna: sola lettura | Lettura diff, ricerca, terminale per ispezione |
 
 Il QA non muta servizi condivisi in base alla sola ownership dei file: prima di scritture reali verifica ambiente, account/ruolo, risorse, operazione e cleanup autorizzati.
 

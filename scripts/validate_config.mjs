@@ -26,9 +26,82 @@ const git = (cwd, args, extraEnv={}) => {
   require(!r.error && r.status === 0, `Git command failed: ${args[0]}`); return r.stdout.trim();
 };
 
+export const PROVIDERS = ['codex','claude-code','gemini','manual'];
+
+function loadModelProfiles() {
+  const skill = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  return JSON.parse(fs.readFileSync(path.join(skill, 'assets', 'model-profiles.json'), 'utf8'));
+}
+
+function stackAgents(stacks) {
+  return [...stacks.flatMap(stack => STACKS[stack].agents), 'failure-analyzer'];
+}
+
+// Proposal shown to the user before staging: one row per subagent, translated for the provider.
+// Where the provider cannot set a model or an effort per agent the row falls back to the session.
+export function proposeModels(provider, stacks = ['fe']) {
+  require(PROVIDERS.includes(provider), 'Unsupported provider');
+  require(Array.isArray(stacks) && stacks.length && stacks.every(s => s in STACKS), 'stacks must list fe and/or be');
+  const profiles = loadModelProfiles();
+  const host = profiles.providers[provider];
+  require(host, `No model table for provider ${provider}: add it to assets/model-profiles.json after checking its documentation`);
+  const resolve = profile => (profile === 'inherit' || !host.per_agent_model ? 'inherit' : host.profiles[profile] ?? 'inherit');
+  const agents = stackAgents(stacks).map(agent => {
+    const preference = profiles.agent_defaults[agent];
+    const row = { agent, profile: preference.profile, model: resolve(preference.profile), why: preference.why };
+    if (host.per_agent_effort && preference.effort) row.effort = preference.effort;
+    return row;
+  });
+  const session = Object.entries(profiles.session_advice).map(([level, advice]) => ({
+    level, profile: advice.profile, model: host.profiles[advice.profile] ?? 'modello della sessione', effort: advice.effort, why: advice.why,
+  }));
+  return { provider, verified: host.verified, source: host.source, limits: host.limits, agents, session };
+}
+
+export function formatModelProposal(proposal) {
+  const lines = [
+    `Provider: ${proposal.provider} · tabella verificata: ${proposal.verified ?? 'mai'} · fonte: ${proposal.source}`,
+    '',
+    '| Subagent | Profilo | Modello | Effort | Motivo |',
+    '| --- | --- | --- | --- | --- |',
+    ...proposal.agents.map(row => `| ${row.agent} | ${row.profile} | ${row.model} | ${row.effort ?? '—'} | ${row.why} |`),
+    '',
+    '| Livello del task | Modello consigliato per la sessione | Effort | Motivo |',
+    '| --- | --- | --- | --- |',
+    ...proposal.session.map(row => `| ${row.level} | ${row.model} | ${row.effort ?? '—'} | ${row.why} |`),
+    '',
+    `Limiti: ${proposal.limits}`,
+    'Da confermare con l\'utente prima di scrivere agent_models e models_confirmed in team.json.',
+  ];
+  return lines.join('\n');
+}
+
+// agent_models holds provider-native values per subagent. Anything other than a plain
+// `inherit` must carry the user's confirmation, so a bootstrap cannot pick models silently.
+function validateAgentModels(data) {
+  if (data.agent_models == null) return;
+  require(typeof data.agent_models === 'object' && !Array.isArray(data.agent_models), 'agent_models must be an object');
+  const known = stackAgents(Object.keys(STACKS));
+  let needsConfirmation = false;
+  for (const [agent, choice] of Object.entries(data.agent_models)) {
+    require(known.includes(agent), `Unknown agent in agent_models: ${agent}`);
+    require(choice && typeof choice === 'object' && typeof choice.model === 'string' && /^[\w.:\/-]+$/.test(choice.model), `agent_models.${agent}.model must be a model id or inherit`);
+    require(choice.effort == null || /^[a-z]+$/.test(choice.effort), `agent_models.${agent}.effort must be a lowercase word`);
+    if (choice.model !== 'inherit' || choice.effort != null) needsConfirmation = true;
+  }
+  const host = loadModelProfiles().providers[data.provider];
+  for (const [agent, choice] of Object.entries(data.agent_models)) {
+    require(choice.model === 'inherit' || host?.per_agent_model, `Provider ${data.provider} cannot set a model per agent: ${agent}`);
+    require(choice.effort == null || host?.per_agent_effort, `Provider ${data.provider} cannot set an effort per agent: ${agent}`);
+  }
+  if (!needsConfirmation) return;
+  const confirmed = data.models_confirmed;
+  require(confirmed && typeof confirmed.by === 'string' && confirmed.by.trim() && /^\d{4}-\d{2}-\d{2}$/.test(confirmed.date ?? ''), 'agent_models needs models_confirmed { by, date } from the user before staging');
+}
+
 export function validateConfig(data, {checkPaths=true}={}) {
   require(data && typeof data==='object' && !Array.isArray(data) && data.schema_version===2,'schema_version must be 2');
-  require(['codex','claude-code','manual'].includes(data.provider),'Unsupported provider');
+  require(PROVIDERS.includes(data.provider),'Unsupported provider');
   require(['quick','standard','deep'].includes(data.risk),'Invalid risk');
   require(Number.isInteger(data.max_retries) && data.max_retries>=0 && data.max_retries<=2,'max_retries must be 0..2');
   require(data.max_parallel_writers===1,'Portable staging supports one writer; split scopes manually after ownership review');
@@ -37,6 +110,7 @@ export function validateConfig(data, {checkPaths=true}={}) {
   require(Object.values(data.models).every(v=>typeof v==='string'&&v.trim()),'Model values required; use inherit if unresolved');
   require(data.role_models && Object.keys(data.role_models).length===ROLES.length && ROLES.every(r=>r in data.role_models),'role_models must map every role');
   require(Object.values(data.role_models).every(v=>Object.hasOwn(data.models,v)),'Unknown model profile');
+  validateAgentModels(data);
   require(Array.isArray(data.projects)&&data.projects.length,'projects required');
   const ids=new Set(), repos=[], external=[];
   for (const p of data.projects) {
@@ -69,7 +143,7 @@ export function validateSkill(root) {
   root=path.resolve(root); const skill=fs.readFileSync(path.join(root,'SKILL.md'),'utf8');
   require(skill.startsWith('---\n'),'Missing frontmatter'); const end=skill.indexOf('\n---',4); require(end>=0,'Invalid frontmatter');
   const fm=skill.slice(4,end); require(/^name:\s*frontend-team-bootstrapper\s*$/m.test(fm)&&/^description:\s*.+/m.test(fm),'Invalid skill metadata');
-  for(const f of ['agents/openai.yaml','metadata.json','install.sh','scripts/obs_run.mjs','scripts/validate_config.mjs','tests/skill.test.mjs','templates/orchestration-core/references/spec.md','templates/frontend-orchestrator/SKILL.md','templates/backend-orchestrator/SKILL.md','templates/claude-skills/frontend-orchestrator.md','templates/claude-skills/backend-orchestrator.md','templates/claude-agents/failure-analyzer.md']) require(fs.statSync(path.join(root,f),{throwIfNoEntry:false})?.isFile(),'Missing '+f);
+  for(const f of ['agents/openai.yaml','assets/model-profiles.json','metadata.json','install.sh','scripts/obs_run.mjs','scripts/task_metrics.mjs','scripts/setup_worktree.sh','scripts/validate_config.mjs','tests/skill.test.mjs','templates/orchestration-core/references/spec.md','templates/frontend-orchestrator/SKILL.md','templates/backend-orchestrator/SKILL.md','templates/claude-skills/frontend-orchestrator.md','templates/claude-skills/backend-orchestrator.md','templates/claude-agents/failure-analyzer.md']) require(fs.statSync(path.join(root,f),{throwIfNoEntry:false})?.isFile(),'Missing '+f);
   for(const file of mdFiles(root)) for(const match of fs.readFileSync(file,'utf8').matchAll(/\[[^\]]*\]\(([^)]+)\)/g)){
     const ref=match[1];if(ref.includes('://')||ref.startsWith('#'))continue;
     const local=path.resolve(path.dirname(file),decodeURIComponent(ref.split('#')[0]));
@@ -96,7 +170,7 @@ export function scanRepo(root) {
   try{res.git.status=git(root,['status','--short','--branch']);}catch{res.git.status='unavailable';}
   const queue=[['',root,0]]; while(queue.length){const [rel,dir,depth]=queue.shift();let entries;try{entries=fs.readdirSync(dir,{withFileTypes:true});}catch{continue;}
     for(const e of entries){const rp=rel?`${rel}/${e.name}`:e.name,full=path.join(dir,e.name);
-      if(e.isDirectory()){if(['migrations','db/migrate'].includes(e.name))add('database',`folder ${e.name}`,rp);if(['k8s','kubernetes','helm','terraform','infra'].includes(e.name))add('deploy',e.name,rp);if(['e2e','tests','__tests__'].includes(e.name))add('test_unit',`folder ${e.name}`,rp);if(depth<4&&!SKIP.has(e.name)&&(!e.name.startsWith('.')||VISIBLE.has(e.name)))queue.push([rp,full,depth+1]);continue;}
+      if(e.isDirectory()){if(['migrations','db/migrate'].includes(e.name))add('database',`folder ${e.name}`,rp);if(['k8s','kubernetes','helm','terraform','infra'].includes(e.name))add('deploy',e.name,rp);if(['e2e','tests','__tests__'].includes(e.name))add('test_unit',`folder ${e.name}`,rp);if(depth<4&&!SKIP.has(e.name)&&(!e.name.startsWith('.')||VISIBLE.has(e.name))&&!exists(path.join(full,'.git')))queue.push([rp,full,depth+1]);continue;}
       if(!e.isFile())continue;
       if(e.name==='AGENTS.md'&&rp!=='AGENTS.md')res.instruction_files.push({path:rp,bytes:fs.statSync(full).size});
       if(MARK.has(e.name))add(...MARK.get(e.name),rp);
@@ -110,16 +184,17 @@ export function scanRepo(root) {
       else if(e.name==='Makefile'){const targets=[...fs.readFileSync(full,'utf8').matchAll(/^([\w.-]+):(?!=)/gm)].map(x=>x[1]);if(targets.length)(res.commands[`make (${rel||'.'})`]??={}).targets=[...new Set(targets)].sort().slice(0,40).join(' ');}
     }
   }
-  const cd=path.join(root,'.claude'),cc=res.claude_config;cc.exists=exists(cd)&&fs.statSync(cd).isDirectory();if(cc.exists){const names=(d,fn)=>exists(path.join(cd,d))?fs.readdirSync(path.join(cd,d)).filter(fn).sort():[];cc.agents=names('agents',x=>x.endsWith('.md'));cc.skills=names('skills',x=>exists(path.join(cd,'skills',x,'SKILL.md')));cc.commands=names('commands',()=>true);let settings=null;try{settings=JSON.parse(fs.readFileSync(path.join(cd,'settings.json'),'utf8'));}catch{}cc.settings_json=settings!==null;cc.hooks=Object.keys(settings?.hooks??{}).sort();cc.team_manifest=exists(path.join(cd,'team-manifest.json'));}
+  const cd=path.join(root,'.claude'),cc=res.claude_config;cc.exists=exists(cd)&&fs.statSync(cd).isDirectory();if(cc.exists){const names=(d,fn)=>exists(path.join(cd,d))?fs.readdirSync(path.join(cd,d)).filter(fn).sort():[];cc.agents=names('agents',x=>x.endsWith('.md'));cc.skills=names('skills',x=>fs.statSync(path.join(cd,'skills',x),{throwIfNoEntry:false})?.isDirectory()&&exists(path.join(cd,'skills',x,'SKILL.md')));cc.commands=names('commands',()=>true);let settings=null;try{settings=JSON.parse(fs.readFileSync(path.join(cd,'settings.json'),'utf8'));}catch{}cc.settings_json=settings!==null;cc.hooks=Object.keys(settings?.hooks??{}).sort();cc.team_manifest=exists(path.join(cd,'team-manifest.json'));}
   const cm=path.join(root,'CLAUDE.md');if(exists(cm))cc.claude_md_managed_blocks=[...fs.readFileSync(cm,'utf8').matchAll(/<!-- BEGIN ([a-z0-9-]+) -->/g)].map(x=>x[1]);
   const fe='frontend'in res.stack,be='backend'in res.stack,packages=res.packages.filter(p=>p.dir!=='.').map(p=>p.dir);let shape='unknown';if(res.workspaces.length||'monorepo'in res.stack)shape='monorepo';else if(fe&&be)shape='single-repo fullstack';else if(fe)shape='frontend-only';else if(be)shape='backend-only';
   res.summary={shape_hypothesis:shape,has_frontend:fe,has_backend:be,has_database:'database'in res.stack,has_e2e:'test_e2e'in res.stack,has_visual_tests:'test_visual'in res.stack,has_ci:!!res.ci.length,has_container:'container'in res.stack,sub_packages:packages.slice(0,30),instruction_files_found:res.instruction_files.map(f=>f.path)};return res;
 }
 
 export const STACKS = {
-  fe: { skill: 'frontend-orchestrator', agents: ['fe-developer', 'fe-design-analyst', 'fe-qa', 'fe-reviewer'] },
-  be: { skill: 'backend-orchestrator', agents: ['be-developer', 'be-contract-analyst', 'be-api-qa', 'be-reviewer'] },
+  fe: { skill: 'frontend-orchestrator', agents: ['fe-developer', 'fe-design-analyst', 'fe-qa', 'fe-reviewer', 'fe-precommit-reviewer'] },
+  be: { skill: 'backend-orchestrator', agents: ['be-developer', 'be-contract-analyst', 'be-api-qa', 'be-reviewer', 'be-precommit-reviewer'] },
 };
+const CORE_SCRIPTS = ['obs_run.mjs', 'task_metrics.mjs', 'setup_worktree.sh'];
 const SHARED_REFERENCES = ['core.md', 'spec.md', 'handoff.md', 'reporting.md', 'recovery.md', 'observability.md'];
 
 function fillPlaceholders(text, values) {
@@ -129,6 +204,44 @@ function fillPlaceholders(text, values) {
 function copyTemplate(source, target, values) {
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, fillPlaceholders(fs.readFileSync(source, 'utf8'), values));
+}
+
+// Writes the confirmed model and effort into a staged subagent's frontmatter.
+function applyAgentModel(file, choice) {
+  if (!choice) return;
+  const text = fs.readFileSync(file, 'utf8');
+  require(/^model: inherit$/m.test(text), `Agent template without a model line: ${path.basename(file)}`);
+  const lines = [`model: ${choice.model}`, ...(choice.effort ? [`effort: ${choice.effort}`] : [])];
+  fs.writeFileSync(file, text.replace(/^model: inherit$/m, lines.join('\n')));
+}
+
+// Splits a staged Claude subagent into its frontmatter fields and its instructions.
+function readAgent(file) {
+  const text = fs.readFileSync(file, 'utf8'), end = text.indexOf('\n---', 4);
+  const fields = parseFrontmatter(text); require(fields && end > 0, `Agent without frontmatter: ${path.basename(file)}`);
+  return { fields, body: text.slice(text.indexOf('\n', end + 1) + 1).trim() };
+}
+
+// Codex custom agent: one TOML file per agent in .codex/agents/. A file cannot make an agent
+// read-only (the sandbox comes from the parent session), so read-only roles rely on instructions.
+function writeCodexAgent(source, target, choice) {
+  const { fields, body } = readAgent(source);
+  require(!body.includes("'''"), `Agent instructions cannot contain triple single quotes: ${fields.name}`);
+  const lines = [`name = ${JSON.stringify(fields.name)}`, `description = ${JSON.stringify(fields.description)}`];
+  if (choice?.model && choice.model !== 'inherit') lines.push(`model = ${JSON.stringify(choice.model)}`);
+  if (choice?.effort) lines.push(`model_reasoning_effort = ${JSON.stringify(choice.effort)}`);
+  lines.push("developer_instructions = '''", body, "'''");
+  fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, lines.join('\n') + '\n');
+}
+
+// Gemini CLI subagent: Markdown with frontmatter in .gemini/agents/. No tools list is written
+// (tool names are not verified here), so the agent inherits the session tools.
+function writeGeminiAgent(source, target, choice) {
+  const { fields, body } = readAgent(source);
+  const lines = ['---', `name: ${fields.name}`, `description: ${fields.description}`, 'kind: local'];
+  if (choice?.model && choice.model !== 'inherit') lines.push(`model: ${choice.model}`);
+  lines.push('---', '', body);
+  fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, lines.join('\n') + '\n');
 }
 
 function copyTemplateDir(source, target, values) {
@@ -162,7 +275,7 @@ export function stageTeam(config, projectId, output) {
   fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.mkdirSync(dest);
   const core = path.join(dest, skillsDir, 'orchestration-core');
   copyTemplateDir(path.join(templates, 'orchestration-core'), core, values);
-  fs.mkdirSync(path.join(core, 'scripts'), { recursive: true }); fs.copyFileSync(path.join(skill, 'scripts', 'obs_run.mjs'), path.join(core, 'scripts', 'obs_run.mjs'));
+  fs.mkdirSync(path.join(core, 'scripts'), { recursive: true }); for (const script of CORE_SCRIPTS) fs.copyFileSync(path.join(skill, 'scripts', script), path.join(core, 'scripts', script));
   for (const stack of stacks) {
     const name = STACKS[stack].skill, stackDir = path.join(dest, skillsDir, name);
     copyTemplateDir(path.join(templates, name), stackDir, values);
@@ -174,24 +287,74 @@ export function stageTeam(config, projectId, output) {
     const up = '../'.repeat(3) + skillsDir;
     fs.symlinkSync(`${up}/${name}/references`, path.join(claudeSkill, 'references'));
     fs.symlinkSync(`${up}/${name}/scripts`, path.join(claudeSkill, 'scripts'));
-    for (const agent of STACKS[stack].agents) copyTemplate(path.join(templates, 'claude-agents', `${agent}.md`), path.join(dest, '.claude', 'agents', `${agent}.md`), values);
   }
-  copyTemplate(path.join(templates, 'claude-agents', 'failure-analyzer.md'), path.join(dest, '.claude', 'agents', 'failure-analyzer.md'), values);
+  for (const agent of stackAgents(stacks)) {
+    const file = path.join(dest, '.claude', 'agents', `${agent}.md`);
+    copyTemplate(path.join(templates, 'claude-agents', `${agent}.md`), file, values);
+    const choice = config.agent_models?.[agent];
+    if (config.provider === 'codex') writeCodexAgent(file, path.join(dest, '.codex', 'agents', `${agent}.toml`), choice);
+    if (config.provider === 'gemini') writeGeminiAgent(file, path.join(dest, '.gemini', 'agents', `${agent}.md`), choice);
+    applyAgentModel(file, config.provider === 'claude-code' ? choice : null);
+  }
   const local = { ...config, projects: [project] }; fs.writeFileSync(path.join(dest, 'team.json'), JSON.stringify(local, null, 2) + '\n');
   const files = {}; const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (e.isFile()) files[path.relative(dest, f).split(path.sep).join('/')] = crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'); } }; walk(dest);
   fs.writeFileSync(path.join(dest, 'bootstrap-manifest.json'), JSON.stringify({ version: 3, project: projectId, stacks, skills_dir: skillsDir, files }, null, 2) + '\n'); return dest;
 }
 
+// Drafts the instruction files a repository is missing, from scan facts only. Nothing is
+// written to the repository: the caller shows the draft and copies it after the user agrees.
+export function draftInstructions(scan, provider) {
+  require(PROVIDERS.includes(provider), 'Unsupported provider');
+  const present = name => scan.instruction_files.some(file => file.path === name);
+  const files = {}; const notes = [];
+  if (!present('AGENTS.md')) {
+    const skill = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const template = fs.readFileSync(path.join(skill, 'templates', 'project-instructions', 'AGENTS.md'), 'utf8');
+    const stack = Object.entries(scan.stack).map(([category, labels]) =>
+      `- ${category}: ${Object.entries(labels).map(([label, sources]) => `${label} (${sources[0]})`).join(', ')}.`);
+    stack.push(`- Detected shape: ${scan.summary.shape_hypothesis}. Confirm or correct.`);
+    const commands = Object.entries(scan.commands).flatMap(([dir, scripts]) =>
+      Object.entries(scripts).map(([name, command]) => `- \`${name}\` in \`${dir}\`: \`${command}\` (from the manifest, not executed).`));
+    const references = scan.instruction_files.filter(file => !path.isAbsolute(file.path)).map(file => `- [${file.path}](${file.path})`);
+    const fill = (lines, fallback) => (lines.length ? lines.join('\n') : `- TODO: ${fallback}`);
+    files['AGENTS.md'] = template
+      .replace('{{NAME}}', scan.name)
+      .replace('{{STACK}}', fill(stack, 'languages, frameworks and versions (nothing was detected).'))
+      .replace('{{COMMANDS}}', fill(commands, 'install, lint, typecheck, test and build commands (none were detected).'))
+      .replace('{{REFERENCES}}', fill(references, 'README, architecture notes and other documents agents should read.'));
+  }
+  if (provider === 'claude-code') {
+    if (!present('CLAUDE.md') && !present('CLAUDE.local.md')) files['CLAUDE.md'] = '@AGENTS.md\n';
+    else notes.push('CLAUDE.md o CLAUDE.local.md esiste già: verifica che importi AGENTS.md con una riga `@AGENTS.md`, senza riscriverlo.');
+  }
+  if (provider === 'gemini') notes.push('Gemini CLI legge GEMINI.md: per fargli leggere AGENTS.md proponi all\'utente di impostare `context.fileName` nel suo settings.json, dopo aver verificato chiave e posizione sulla documentazione.');
+  if (provider === 'codex') notes.push('Codex legge AGENTS.md senza altri file.');
+  const questions = (files['AGENTS.md'] ?? '').split('\n').filter(line => line.includes('TODO:')).map(line => line.replace(/^- TODO:\s*/, ''));
+  return { files, notes, questions };
+}
+
 function parseFrontmatter(text){if(!text.startsWith('---\n'))return null;const end=text.indexOf('\n---',4);if(end<0)return null;const out={};for(const line of text.slice(4,end).split(/\r?\n/)){const m=line.match(/^([\w-]+):\s*(.*)$/);if(m)out[m[1]]=m[2].replace(/^['"]|['"]$/g,'');}return out;}
-function cli(argv){let i=0,opts={},pos=[];while(i<argv.length){const a=argv[i++];if(a==='--config'||a==='--skill'||a==='--json'||a==='--project'||a==='--output'){require(i<argv.length,`Missing value for ${a}`);opts[a.slice(2)]=argv[i++];}else if(a==='--no-path-check')opts.noPath=true;else { require(!a.startsWith('--'), `Unknown option: ${a}`); pos.push(a); }}return {opts,pos};}
+function cli(argv){let i=0,opts={},pos=[];while(i<argv.length){const a=argv[i++];if(a==='--config'||a==='--skill'||a==='--json'||a==='--project'||a==='--output'||a==='--provider'||a==='--stacks'){require(i<argv.length,`Missing value for ${a}`);opts[a.slice(2)]=argv[i++];}else if(a==='--no-path-check')opts.noPath=true;else { require(!a.startsWith('--'), `Unknown option: ${a}`); pos.push(a); }}return {opts,pos};}
 function main(argv){try{
-  if(argv.length===1&&argv[0]==='--help'){console.log('node validate_config.mjs --config FILE [--no-path-check] | --skill DIR\nnode validate_config.mjs scan REPO [--json NEW_EXTERNAL_FILE]\nnode validate_config.mjs stage --config FILE --project ID --output NEW_DIR');return 0;}
+  if(argv.length===1&&argv[0]==='--help'){console.log('node validate_config.mjs --config FILE [--no-path-check] | --skill DIR\nnode validate_config.mjs scan REPO [--json NEW_EXTERNAL_FILE]\nnode validate_config.mjs stage --config FILE --project ID --output NEW_DIR\nnode validate_config.mjs models --provider NAME [--stacks fe,be] [--json NEW_EXTERNAL_FILE]\nnode validate_config.mjs instructions REPO --provider NAME --output NEW_EXTERNAL_DIR');return 0;}
   require(Number(process.versions.node.split('.')[0])>=22,'Node.js >=22 required');
   const {opts,pos}=cli(argv);
-  require(pos.length===0 || (pos[0]==='scan'&&pos.length===2) || (pos[0]==='stage'&&pos.length===1),'Unexpected command or positional argument');
-  const allowed=pos[0]==='scan'?['json']:pos[0]==='stage'?['config','project','output']:['config','skill','noPath'];
+  require(pos.length===0 || (pos[0]==='scan'&&pos.length===2) || (pos[0]==='stage'&&pos.length===1) || (pos[0]==='models'&&pos.length===1) || (pos[0]==='instructions'&&pos.length===2),'Unexpected command or positional argument');
+  const allowed=pos[0]==='scan'?['json']:pos[0]==='stage'?['config','project','output']:pos[0]==='models'?['provider','stacks','json']:pos[0]==='instructions'?['provider','output']:['config','skill','noPath'];
   require(Object.keys(opts).every(k=>allowed.includes(k)),'Option not supported for this command');
   if(pos[0]==='scan') {const root=pos[1];require(root,'Usage: scan REPO [--json NEW_EXTERNAL_FILE]');if(opts.json){const out=canonical(path.resolve(opts.json));require(!exists(out)&&!inside(out,fs.realpathSync(root)),'Output must be a new file outside repository');const data=scanRepo(root);fs.writeFileSync(out,JSON.stringify(data,null,2)+'\n');console.log(`Scan saved in ${opts.json}`);console.log(JSON.stringify(data.summary,null,2));}else console.log(JSON.stringify(scanRepo(root),null,2));return 0;}
+  if(pos[0]==='instructions'){
+    require(opts.provider&&opts.output,'Usage: instructions REPO --provider NAME --output NEW_EXTERNAL_DIR');
+    const repo=fs.realpathSync(pos[1]),out=canonical(path.resolve(opts.output));
+    require(!exists(out)&&!inside(out,repo),'Output must be a new directory outside the repository');
+    const draft=draftInstructions(scanRepo(repo),opts.provider),names=Object.keys(draft.files);
+    if(!names.length){console.log('Nessuna bozza: i file di istruzioni ci sono già.');draft.notes.forEach(n=>console.log('Nota: '+n));return 0;}
+    fs.mkdirSync(out,{recursive:true});for(const name of names)fs.writeFileSync(path.join(out,name),draft.files[name]);
+    console.log(`Bozze in ${opts.output}: ${names.join(', ')}`);
+    if(draft.questions.length){console.log('Domande aperte per l\'utente:');draft.questions.forEach(q=>console.log('- '+q));}
+    draft.notes.forEach(n=>console.log('Nota: '+n));
+    console.log('Mostra la bozza all\'utente. Copia nel repository solo dopo il suo sì e senza sovrascrivere file esistenti.');return 0;}
+  if(pos[0]==='models'){require(opts.provider,'Usage: models --provider NAME [--stacks fe,be] [--json NEW_EXTERNAL_FILE]');const proposal=proposeModels(opts.provider,(opts.stacks??'fe').split(','));if(opts.json){const out=canonical(path.resolve(opts.json));require(!exists(out),'Output must be a new file');fs.writeFileSync(out,JSON.stringify(proposal,null,2)+'\n');}console.log(formatModelProposal(proposal));return 0;}
   if(pos[0]==='stage'){require(opts.config&&opts.project&&opts.output,'Usage: stage --config FILE --project ID --output NEW_DIR');console.log(stageTeam(JSON.parse(fs.readFileSync(opts.config,'utf8')),opts.project,opts.output));return 0;}
   require(opts.config||opts.skill,'Use --config or --skill');if(opts.config)validateConfig(JSON.parse(fs.readFileSync(opts.config,'utf8')),{checkPaths:!opts.noPath});if(opts.skill)validateSkill(opts.skill);console.log('PASS: portable validation; native loading not tested');return 0;
 }catch(e){console.error('ERROR: '+e.message);return 2;}}

@@ -2,11 +2,11 @@
 
 Valgono i [principi della skill](core.md#2-principi-valgono-ovunque). Scegli il controllo minimo significativo per il livello dichiarato e riusa gli esiti validi finché i file pertinenti non cambiano. Per ogni gate riporta criterio, evidenza e limite secondo il [reporting](reporting.md).
 
-Gate da applicare: [convenzioni](#conformità-alle-convenzioni) per codice introdotto o migrato; [grafica](#conformità-grafica) per modifiche UI; [copy e traduzioni](#copy-e-traduzioni) sempre sulla superficie toccata. In un lavoro cross-stack i tipi e il metodo del client API si verificano contro la [scheda contratto](handoff.md#scheda-contratto).
+Gate da applicare: [convenzioni](#conformità-alle-convenzioni) per codice introdotto o migrato; [grafica](#conformità-grafica) per modifiche UI; [copy e traduzioni](#copy-e-traduzioni) sempre sulla superficie toccata; [pulizia](#pulizia-prima-del-commit) prima di ogni commit. In un lavoro cross-stack i tipi e il metodo del client API si verificano contro la [scheda contratto](handoff.md#scheda-contratto).
 
 ## Loop di verifica
 
-Per modifiche UI, prima di consegnare o committare: controlli statici sui file toccati → browser sul flusso → spec {{QA_PROJECT}} dell'area (nuove o esistenti) se lo stack locale risponde. Un Failed introdotto dal diff si corregge e si riparte dal browser. Senza gate grafico Passed il resoconto dice «NON verificato nel browser: <motivo>» e prima di un commit si seguono le regole di commit del progetto.
+Per modifiche UI, prima di consegnare o committare: controlli statici sui file toccati → browser sul flusso → spec {{QA_PROJECT}} dell'area (nuove o esistenti) se lo stack locale risponde → [pulizia](#pulizia-prima-del-commit) prima del commit. Un Failed introdotto dal diff si corregge e si riparte dal browser. Senza gate grafico Passed il resoconto dice «NON verificato nel browser: <motivo>» e prima di un commit si seguono le regole di commit del progetto.
 
 ## Conformità alle convenzioni
 
@@ -43,6 +43,19 @@ Controlla sempre titoli, descrizioni, label, placeholder, azioni, feedback, stat
 Verifica tutte le lingue del catalogo ({{LANGUAGES}}): terminologia, grammatica, chiavi mancanti o vuote, testo hardcoded, interpolazioni e plurali. Nel lavoro implementativo autorizzato correggi gli errori chiari nel proprietario più locale, aggiorna tutte le lingue preservando placeholder e markup ed esamina il diff del controllo i18n del progetto. Se una scelta cambia il significato funzionale, segnala il dubbio. In QA Only registra i finding senza modificare l'app.
 
 In chat riporta solo testi errati (anche già corretti) o dubbi; niente elenchi di testi conformi né «copy OK». Copertura ed evidenze restano nel file del task.
+
+## Pulizia prima del commit
+
+Obbligatoria prima di ogni commit, a ogni livello e anche per un commit di sole correzioni o commenti, sui file che entrano nel commit. Lint e typecheck non bastano: non vedono classi di stile orfane, export senza chiamanti né refusi.
+
+0. **Review pre-commit.** Prima di preparare il commit un'istanza reviewer che non ha scritto il codice rivede l'esatto insieme di file del commit, sia sul codice ([checklist strict](review-checklist.md), convenzioni, codice morto) sia sui refusi: commenti, nomi, stringhe in tutte le lingue del catalogo e messaggio di commit previsto. Le review fatte durante il lavoro non la sostituiscono se i file sono cambiati dopo. Con FIX o BLOCK correggi e chiedi una nuova review sul delta finché il verdetto non è OK; i finding su codice preesistente seguono il punto 5. Senza subagent disponibili fai l'autoreview e dichiarala all'utente prima del commit.
+   - *Quale reviewer.* Usa `fe-precommit-reviewer` (leggero: checklist, pulizia e refusi sul solo diff del commit) quando il commit è di livello Quick, contiene solo correzioni o commenti, oppure è il delta dopo una review `fe-reviewer` già chiusa OK sugli stessi file. Usa `fe-reviewer` per un commit Standard/Deep che non ha ancora avuto una review completa e quando il reviewer leggero risponde ESCALA. Nel resoconto indica quale dei due ha rivisto il commit.
+1. **Classi di stile.** Ogni classe dei moduli di stile toccati è usata dal suo componente. Prima di dichiararla orfana cerca anche accessi dinamici (nomi composti a runtime), altri fogli di stile e il catalogo dei componenti.
+2. **Export, tipi e prop.** Ogni export, tipo e prop dei file toccati ha almeno un uso. Controlla anche i default di prop che nessun chiamante sfrutta, i file rimasti senza import dopo uno spostamento e le voci di mappe condivise senza consumer.
+3. **Codice morto.** Rami che non si eseguono mai, memoizzazioni senza effetto, guardie duplicate.
+4. **Refusi.** Rileggi i commenti aggiunti, i nomi di prop e classi, le stringhe in tutte le lingue e i messaggi di commit precedenti dello stesso lavoro. Un messaggio già committato che non è più vero si corregge secondo le regole di commit del progetto, senza riscrivere la storia condivisa.
+5. **Introdotto o preesistente.** Ciò che il lavoro ha introdotto si rimuove subito. Ciò che era già presente nei file toccati si propone all'utente con un ID e si rimuove solo dopo il suo ok; fuori dai file toccati è un follow-up.
+6. **Registra** `file | voce | introdotto/preesistente | azione | esito` nel file del task, poi ripeti lint, typecheck e le spec dell'area.
 
 ## Scelta dei controlli
 
